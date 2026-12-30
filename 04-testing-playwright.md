@@ -89,6 +89,12 @@ the rules below still apply to any shared environment.)
   Keep the protected lists in sync between UI and server.
 - Seeded persona accounts are protected the same way.
 
+### Seed data is fiction
+
+Seeded people are invented: fake names, `@example.com` emails, 555-01xx phone numbers, made-up
+addresses. Never copy real families, staff or doctors into seeds or test tenants — and add a test that
+scans the seed for non-example email domains and non-555 numbers ([12](12-lessons-catalog.md) L19).
+
 ### Throwaway data
 
 - Everything a test creates is named with a `TC-` prefix (students `TC-Badge`, rooms `TC-Room…`,

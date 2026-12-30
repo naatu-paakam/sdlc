@@ -112,6 +112,18 @@ Each entry: **symptom → cause → fix → test → pattern to remember.** All 
   explicit request, without printing, verified read-only, with advice to use a scoped token.
 - **Pattern:** credentials move only on explicit request.
 
+### L19. Real people in seed data
+- **Symptom:** an adoption scan flagged personal email addresses in the seed script.
+- **Cause:** the seed data had been typed from a real school: children's and parents' names, a home
+  address, a doctor's phone and parents' phone numbers — and the test school in the shared database
+  held the same values. A real parent's phone also sat on a test contact.
+- **Fix:** made-up people, `@example.com` addresses (never delivered), 555 numbers; the test
+  school's records updated to match; product placeholders made generic too.
+- **Test:** the seed script may only contain example/test email domains and 555 numbers; the test
+  school's contacts are checked the same way.
+- **Pattern:** test data is invented, never copied. Name-style gmail addresses belong to someone —
+  an "Email invite" to seed data would reach a stranger.
+
 ---
 
 ## Patterns at a glance
@@ -126,3 +138,4 @@ Each entry: **symptom → cause → fix → test → pattern to remember.** All 
 8. Verify the live bundle.
 9. One test run at a time.
 10. Credentials move only on explicit request; never printed.
+11. Test data is invented, never copied from real people.

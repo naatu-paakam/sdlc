@@ -1,0 +1,34 @@
+-- Dry run on the real database: everything below rolls back because the block ends with an exception.
+-- Run it as ONE statement (some SQL tools commit separate statements one by one).
+-- The exception message carries the results. Afterwards, verify nothing stayed (queries at the bottom).
+
+do $dry$
+declare
+  v_id  uuid;
+  v_res text;
+begin
+  -- 1. The migration, verbatim. Inner function bodies keep $$; this wrapper uses $m$.
+  execute $m$
+    -- <paste the migration file here>
+  $m$;
+
+  -- 2. A real scenario that exercises it (the owner's exact case if it's a bug)
+  -- select id into v_id from <table> where <identifies the affected row>;
+  -- <do the action that used to fail, e.g. delete from profiles where id = v_id;>
+
+  -- 3. Collect what you need to see
+  -- select string_agg(format('%s/%s', <col1> is null, <col2>), ', ') into v_res
+  --   from <table> where <filter>;
+
+  raise exception 'DRY-RUN-OK %', v_res;   -- forces the rollback
+end $dry$;
+
+-- ── After the dry run: prove nothing stayed ─────────────────────────────────────
+-- select count(*) from <table> where <the row you deleted still exists>;           -- expect 1
+-- select count(*) from pg_trigger where tgname = '<new trigger>';                    -- expect 0
+-- select count(*) from pg_proc where proname = '<new function>';                     -- expect 0 (or old def)
+
+-- ── After applying for real (with approval) ─────────────────────────────────────
+-- select (select tgname from pg_trigger where tgname = '<new trigger>') trg,
+--        (select proacl::text from pg_proc where proname = '<new function>') acl,
+--        (select version from supabase_migrations.schema_migrations where name = '<migration name>') version;

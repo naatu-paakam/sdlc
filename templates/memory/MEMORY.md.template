@@ -1,0 +1,18 @@
+# Memory Index
+
+<!-- One line per memory: - [Title](file.md) — hook. No content here; content lives in each file.
+     Loaded at the start of every session. Keep it short and current. -->
+
+- [Owner profile](user_owner.md) — product owner, tests in browser/phone, prefers bundled PRs and few prompts
+- [Security gate](feedback_security_gate.md) — FIRST check on every write: no keys/passwords/personal data/local paths; ask twice
+- [Test every feature](feedback_test_coverage.md) — every behaviour gets a TC- test in the same commit
+- [Test before push](feedback_test_before_push.md) — full suite green before every push
+- [Hold push](feedback_hold_push.md) — never push until the owner confirms they tested
+- [Impact analysis](feedback_impact_analysis.md) — list ripple changes before calling a task done
+- [Minimize deployments](feedback_minimize_deployments.md) — bundle related work; every merge deploys prod
+- [Self review](feedback_self_review.md) — code + security review before push; verify preview and prod
+- [Supabase DB security](feedback_supabase_db_security.md) — revoke PUBLIC, caller checks, RLS recursion, FK triggers, dry runs
+- [User-facing messages](feedback_user_messages.md) — point to the tenant's admin; disabled controls say why; failed deletes show errors
+- [Test runs](project_test_runs.md) — one run at a time, test tenants, TC- data, flake policy
+- [Project state](project_state.md) — what's live, open branches, applied migrations, follow-ups
+- [Where things live](reference_systems.md) — repo, hosting site, database project (ids in .notes)

@@ -1,0 +1,44 @@
+-- <One-line title: what this migration does, in user terms>
+--
+-- Bug / need: <the symptom or requirement, with the exact error if any>.
+-- Cause: <why it happens — e.g. FK ON DELETE SET NULL runs row by row and fires trigger X>.
+--
+-- Decided <YYYY-MM-DD> (product owner): <the behaviour chosen and its consequence for users>.
+--
+-- Shape: <why this design — e.g. a BEFORE DELETE trigger covers every delete path>.
+-- Order: <additive: safe before deploy | removes something the live app uses: apply AFTER deploy>.
+
+-- ─── Function ─────────────────────────────────────────────────────────────────
+create or replace function <fn_name>(<args>)
+returns <type> language plpgsql security definer set search_path = public
+as $$
+begin
+  -- Caller check first (SECURITY DEFINER bypasses RLS)
+  if not (<is_portal_admin()> or <is_service_role()>) then
+    raise exception 'Not allowed' using errcode = '42501';
+  end if;
+
+  -- <body>
+
+  -- User-facing refusals: a clear sentence the UI can show
+  -- raise exception '<Sentence users understand.>' using errcode = 'P0001';
+end;
+$$;
+
+-- Grants: PUBLIC (and so anon) can execute new functions by default
+revoke all on function <fn_name>(<arg types>) from public, anon;
+grant execute on function <fn_name>(<arg types>) to authenticated;   -- or: service_role only
+
+-- ─── Trigger (if any) ─────────────────────────────────────────────────────────
+-- Trigger functions are never called directly:
+-- revoke all on function <trigger_fn>() from public, anon, authenticated;
+-- drop trigger if exists <trigger_name> on <table>;
+-- create trigger <trigger_name> <before|after> <insert|update of col|delete> on <table>
+--   for each row execute function <trigger_fn>();
+
+-- ─── Policies (if any) ────────────────────────────────────────────────────────
+-- Never reference a table whose policies reference this one (recursion → every read fails).
+-- Use a SECURITY DEFINER helper for cross-table lookups.
+-- drop policy if exists "<name>" on <table>;
+-- create policy "<name>" on <table> for <select|insert|update|delete> to authenticated
+--   using (<condition>) with check (<condition>);

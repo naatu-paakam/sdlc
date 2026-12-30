@@ -1,0 +1,90 @@
+# <App name> — Agent Instructions
+
+> Canonical instructions for any AI coding agent on this repo. `CLAUDE.md` points here.
+> Full practice: ~/NaatuPaakam/SDLC/README.md (read it before your first change).
+
+## 🔴 SECURITY GATE — check FIRST on every file write or commit
+
+Before writing ANY content to any tracked file, verify it does NOT contain:
+
+- **API keys / tokens** (`eyJ…`, `sb_secret_…`, `re_…`, `sk-…`) — use `.env` variables instead
+- **Passwords** — never hardcode; tests read them from `.env`; the owner keeps them in `.notes`
+- **Personal email addresses** (e.g. @gmail.com) — use `@example.test` placeholders
+- **Local filesystem paths** (e.g. `/Users/<name>/…`) — use relative paths
+- **Database connection strings with credentials inline**
+- **Real people's names / phones / addresses as test data** — use `TC-` fake data
+
+If any is detected: **STOP and ask the owner to double-confirm**, explaining it will be permanently
+visible in git history. Even if they say "yes include it" — ask a **second time** before proceeding.
+
+---
+
+## Rules (every session)
+
+1. **Security gate** — above, every write and commit; stage files by path.
+2. **Test coverage** — every feature, refinement and bug fix gets a `TC-` Playwright test in the same
+   commit (positive + negative; UI + server where both exist). Bug tests must fail before the fix.
+3. **Full suite before push** — one Playwright process at a time (shared database).
+4. **Hold the push** until the owner says they tested. Merge only when asked.
+5. **Docs move with code** — role guides, feature docs, CHANGELOG, TESTS.md, configuration in the
+   same commit.
+6. **Impact analysis** — before "done", list ripple changes (tests, docs, types, RLS, guides) and ask
+   if they're large or surprising.
+7. **Database** — migrations forward-only; dry run in a rollback block; apply only with approval;
+   revoke PUBLIC on every function; caller check in every SECURITY DEFINER function; RLS on every table.
+8. **Verify live** — deploy preview bundle before merge, production bundle after.
+9. **Few deploys** — bundle related work in one PR; every merge to `main` deploys production.
+10. **Theme** — <primary colour and canonical page>. Never use another product's theme.
+11. **Memory** — read `.agent/memory/MEMORY.md` at session start (if your agent has no built-in
+    memory); record decisions (with dates), corrections (with why), and state after each merge.
+
+---
+
+## Stack
+
+<React 18 + TypeScript + Vite · Tailwind · Supabase (Postgres, Auth, RLS, Storage, Edge Functions) ·
+Netlify · Playwright · npm>
+
+## Repo map
+
+```
+<client/ or src/>        # pages, components, contexts, lib
+<server/ or netlify/>    # functions (thin handlers) + shared core
+supabase/migrations/     # forward-only SQL
+e2e/                     # Playwright specs, helpers, global setup/teardown
+docs/                    # guides/, features/, adr/, releases/CHANGELOG.md, configuration.md
+TESTS.md                 # TC- index
+```
+
+## Commands
+
+```bash
+npm install
+npm run dev                      # http://localhost:<port>
+npx tsc --noEmit -p .            # typecheck
+npx playwright test e2e/<spec>   # targeted
+npx playwright test              # full suite (~<N> tests, ~<M> min) — one process at a time
+```
+
+## Environment
+
+Names only (values in `.env`, never committed; see `.env.example` and `docs/configuration.md`):
+
+| Variable | Browser? | Used by |
+|---|---|---|
+| `VITE_SUPABASE_URL` | yes | client |
+| `VITE_SUPABASE_PUBLISHABLE_KEY` | yes | client |
+| `SUPABASE_SECRET_KEY` | **no** | server functions / tests |
+| `TEST_PASSWORD` | **no** | Playwright |
+
+## Project rules
+
+- <e.g. No new Express routes — data goes through client/lib/supabase.ts or Edge Functions>
+- <e.g. Static assets live in root public/>
+- <e.g. AI keys only in Supabase Edge Function secrets>
+
+## Test data
+
+- Test tenants: <Test Family A / B> — created in global setup, deleted in teardown; protected in the UI.
+- Everything a test creates is prefixed `TC-`; per-run suffix; teardown purges `TC-` rows and test accounts.
+- Never change seeded or real data in a test.

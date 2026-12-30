@@ -1,0 +1,10 @@
+.DS_Store
+.env
+.env.*
+.notes
+.agent/
+node_modules/
+
+# Project adoption files list security gaps: keep them private (adoption/README.md §3)
+adoption/projects/*
+!adoption/projects/.gitkeep

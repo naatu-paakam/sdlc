@@ -14,7 +14,9 @@ It is written for two readers:
 
 > Everything here was learned on a real production app (daycareportal.org): ~600 Playwright tests,
 > 36 pull requests, dozens of database migrations on a live Supabase project, and several incidents
-> that shaped the rules. Each rule says **why** it exists, so you can judge edge cases.
+> that shaped the rules — then tested by applying it to a second app, Family Vibes, which added the
+> lessons on live release runs, suite health, function grants and repo controls. Each rule says
+> **why** it exists, so you can judge edge cases.
 
 ---
 
@@ -63,8 +65,10 @@ If you remember nothing else, remember these. Each is explained in the files abo
    ask twice. ([07](07-security-review.md))
 2. **Every behaviour gets a `TC-` test in the same commit.** Bug fixes get a test that fails before
    the fix. ([04](04-testing-playwright.md))
-3. **Full suite green before every push.** One test process at a time against the shared database.
-4. **Hold the push until the owner says they tested.** Approval for one push is not approval for the next.
+3. **Full suite green before every push** — zero failures, no "known failures", no tests that skip
+   silently. One test process at a time against the shared database.
+4. **Hold the push until the owner says they tested.** Approval for one push is not approval for the
+   next, and a one-time exception ("push without my test this time") stays one-time.
 5. **Docs move with code.** User guides, feature docs, CHANGELOG, TESTS.md in the same commit.
 6. **Impact analysis before "done".** Renames, roles, schema and deletes ripple; list the ripples.
 7. **Database changes: dry run, then apply with approval, then verify as each role.** Revoke PUBLIC

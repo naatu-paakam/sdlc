@@ -52,7 +52,7 @@ test runner for anything you'll repeat — it becomes a `TC-` test.
 
 - Screenshots must go to a folder the agent may write (Daycare used a gitignored `.playwright-mcp/`).
 - Signing in interactively would expose the password in tool calls — use the temporary-spec trick
-  ([04](04-testing-playwright.md) §8) instead.
+  ([04](04-testing-playwright.md) §9) instead.
 - Resize to 390×844 to check phone layout.
 
 ## 4. GitHub CLI
@@ -93,7 +93,7 @@ git add <path> <path> …                     # stage by path
 git commit -F - <<'EOF'                     # heredoc keeps the message exact
 fix: …
 EOF
-GIT_SSH_COMMAND="ssh -o ServerAliveInterval=30 -o ServerAliveCountMax=20" git push --no-verify -u origin <branch>
+GIT_SSH_COMMAND="ssh -o ServerAliveInterval=30 -o ServerAliveCountMax=20" git push -u origin <branch>   # prefix SKIP_E2E=1 only if the suite already ran green on this commit
 ```
 
 - No interactive flags (`-i`) — agents can't drive them.

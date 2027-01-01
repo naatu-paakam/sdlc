@@ -19,6 +19,9 @@ Rules the owner set while testing the Daycare Portal as each role. They apply to
 5. **Plain words.** "Not signed up", "Publish", "Documents & Forms" — words the user would say.
    Rename internal terms ("Paperwork" → "Documents & Forms") when users don't use them.
 6. **Limits stated where they bite**: "PDF, JPEG or PNG, 4 MB at most; bigger photos are made smaller first".
+7. **Signed-out pages don't reveal whether private items exist.** A link to a private story and a
+   link to a deleted one get the same answer: "Sign in to view this story." — not "This story is
+   private" vs "Not found". Otherwise anyone can probe which items exist.
 
 ## 2. Icons and states
 
@@ -73,3 +76,34 @@ Below 1024 px the Daycare sidebar becomes a drawer. Rules that made every page f
 - Lists open on the most useful filter (Students → Active).
 - Detail pages open on the most used tab (student → Daily Activities).
 - Fewer network requests on load (dedupe auth/profile fetches).
+
+## 8. Email the app sends on a tenant's behalf
+
+Invites and notifications written by one user and delivered to another are an abuse channel: anyone
+who can create a tenant can send mail from your domain. Rules from Family Vibes' email invites:
+
+- **Fixed subject** ("You're invited to join a group on <App>") — user text only in the body, so
+  nobody can write the subject line of mail your domain sends.
+- **Escape every user-typed value** (names, tenant names, messages) before it goes into HTML.
+- **Reply-To = the human sender**, From = the app's own address. Replies reach a person, and the
+  app never claims to be that person.
+- **Send first, or undo:** if sending fails, delete the record the request created (the invite), and
+  show the error — no invite that the recipient never got.
+- **Cap it per sender** from an append-only log ([05](05-supabase-database.md) §4a), and note the
+  abuse case in the feature doc.
+- **Test domains are a dry run:** addresses on `example.com` / `example.test` go through the whole
+  path but are never delivered, so tests and a live run can't email a stranger.
+
+## 9. Remembered actions on shared devices
+
+Remembering something across a sign-up (an invite link the visitor opened before creating an account,
+kept in `localStorage`) is helpful on a personal phone and dangerous on a shared family tablet — the
+next person to sign in would join someone else's group.
+
+- **Start only on an explicit action** (the visitor pressed "Accept invite"), never on merely opening
+  a link.
+- **Ask before acting** after sign-in: "Join this family?" with **Join** / **Not now** — never join
+  silently.
+- **Clear it on sign-out** and once it's used or declined.
+- Test each: opening the link alone stores nothing; another account signing in is asked, not joined;
+  sign-out clears it.

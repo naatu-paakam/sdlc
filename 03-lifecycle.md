@@ -54,9 +54,10 @@ with the second → cause found, no code changed yet.
   `checkin_student` database function.
 - Shared components for shared patterns (one `EnrollmentBadge` used on three pages).
 - `TC-` test in the same commit: positive and negative, UI and server where both exist.
-- Typecheck: `npx tsc --noEmit -p .`
+- Typecheck: `npx tsc --noEmit -p .` — with the test folder included ([04](04-testing-playwright.md) §7).
 
-**Gate:** typecheck clean; the new test passes; it failed before the fix (for bugs).
+**Gate:** typecheck clean; the new test passes; it failed before the fix (for bugs), and you kept
+the failing output for the PR.
 
 ## Stage 6 — Docs (same commit)
 
@@ -97,7 +98,8 @@ screenshot, delete the file — so the password never passes through your tool c
 Run the whole suite in the background. Read the summary. For flaky tests, re-run just those with
 retries off. Report: passed / skipped / failed / flaky with names.
 
-**Gate:** 0 failed.
+**Gate:** 0 failed. Not "0 new failures": a suite with known failures hides the next regression
+([04](04-testing-playwright.md) §7). A failing test is fixed or deleted (with a backlog issue) in this PR.
 
 ## Stage 11 — Owner tests
 
@@ -107,12 +109,16 @@ Never push before this.
 ## Stage 12 — Push
 
 ```bash
-GIT_SSH_COMMAND="ssh -o ServerAliveInterval=30 -o ServerAliveCountMax=20" \
-  git push --no-verify -u origin <branch>
+SKIP_E2E=1 GIT_SSH_COMMAND="ssh -o ServerAliveInterval=30 -o ServerAliveCountMax=20" \
+  git push -u origin <branch>
 ```
 
-`--no-verify` only because you already ran the full suite yourself (the hook would run it again).
-The keepalive avoids SSH idle drops during long hooks.
+`SKIP_E2E=1` only because you already ran the full suite yourself on this commit (the hook would run
+it again); the hook still refuses `main`, scans the pushed commits for secrets and typechecks. Don't
+use `--no-verify` — it skips those too. The keepalive avoids SSH idle drops during long hooks.
+
+Before pushing, run the self-review ([07](07-security-review.md) §2). Every finding you fix gets a
+`TC-` test in the fix commit.
 
 ## Stage 13 — PR
 

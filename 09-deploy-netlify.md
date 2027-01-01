@@ -62,6 +62,9 @@ netlify/
   upload to storage with a signed URL (Daycare backlog #35).
 - Scheduled functions (weekly cleanup of orphaned files) run only on Netlify; design them to tolerate
   partial failures and log counts.
+- **Everything in the functions folder is deployed and public.** Starter templates often include a
+  catch-all server (an Express wrapper); if nothing calls it, delete it. Keep an inventory: each
+  deployed path, the page or job that calls it, and a production probe ([07](07-security-review.md) §5).
 
 `netlify.toml` essentials:
 
@@ -117,6 +120,8 @@ Supabase project + dev Blobs/site). Decide early.
 - [ ] Production deploy for the merge commit is `ready`
 - [ ] Production bundle contains the change (or matches the preview hash)
 - [ ] New endpoints respond correctly on production
+- [ ] For a release: live run of the suite against production, then a leftovers query
+      ([04](04-testing-playwright.md) §6)
 - [ ] Local `main` updated
 - [ ] Memory: PR merged and live, migrations, follow-ups
 - [ ] CHANGELOG "(in review)" tag noted to drop in the next PR

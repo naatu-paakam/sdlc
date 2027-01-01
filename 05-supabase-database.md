@@ -51,6 +51,33 @@ end $dry$;
 - **Separate statements may commit one by one** in some SQL tools — keep everything in one block.
 - Afterwards, query that nothing stayed: the user still exists, the trigger does not.
 
+**Make the exception message the evidence.** For DDL-heavy migrations (grants, new functions), end
+the block by raising a JSON summary of the *resulting* state — what the owner is about to approve:
+
+```sql
+  raise exception 'DRY-RUN %', (
+    select jsonb_build_object(
+      'anon_can_execute', (select jsonb_agg(p.proname order by p.proname) from pg_proc p
+                            join pg_namespace n on n.oid = p.pronamespace
+                           where n.nspname = 'public' and has_function_privilege('anon', p.oid, 'execute')),
+      'search_path_missing', (select jsonb_agg(p.proname) from pg_proc p
+                            join pg_namespace n on n.oid = p.pronamespace
+                           where n.nspname = 'public' and p.prosecdef and p.proconfig is null),
+      'new_fn_returns', (select pg_get_function_result('my_fn(uuid)'::regprocedure))));
+```
+
+Paste that summary into the approval question. Everything still rolls back.
+
+### 1.2a Root-cause review before a production change
+
+When the owner asks "why this fix?" — or when the change alters a rule users feel (a limit, a
+permission, a delete) — write a short review before applying:
+
+1. **What the rule means** (the intent in the owner's words) vs **what it counts or checks** today.
+   Bugs hide in the gap: "10 invites an hour" meant *sent*, the code counted *rows still present*.
+2. **The alternatives in a table**: each option, what users see, what it costs, what can go wrong.
+3. **The recommendation and why**, then the approval question.
+
 ### 1.3 Apply (with approval)
 
 Through the Supabase MCP `apply_migration` (name in snake_case, the file's SQL) or the SQL editor.
@@ -94,6 +121,36 @@ Then run the tests that cover it — and, for policy changes, read every table a
    Example: `raise exception 'Check-in is only for Active students.'`.
 5. Trigger functions: revoke from public/anon/authenticated (they're never called directly).
 
+### 2.1 Tightening grants on an existing project, precisely
+
+Revoking one function at a time misses the ones nobody remembers. Reset the schema, close the
+default for future functions, then grant back **per function, per role**:
+
+```sql
+revoke execute on all functions in schema public from public, anon, authenticated;
+alter default privileges in schema public revoke execute on functions from public, anon;
+
+grant execute on function create_group(text)       to authenticated;   -- app RPCs
+grant execute on function purge_member(uuid)       to service_role;    -- server-only
+grant execute on function is_group_member(uuid)    to anon, authenticated;  -- used inside RLS ↓
+```
+
+**Keep `anon` (and `authenticated`) on caller-only helpers that RLS policies call.** Policies are
+evaluated for signed-out visitors too; if a policy calls `is_group_member()` and `anon` can't
+execute it, every signed-out read of that table errors — public pages break, not just private ones
+([12](12-lessons-catalog.md) L24). Such helpers must be safe to call by anyone: they answer only about
+the caller (`auth.uid()`), return a boolean, and take no action.
+
+**Encode it as two tests** so it stays fixed:
+
+- **Role sweep** — call each function as signed out, member, admin (and server-only) and expect
+  allowed/refused per a table in the spec.
+- **Permission audit** — query `has_function_privilege(role, oid, 'execute')` for every public
+  function and compare with the intended list; a new function without explicit grants fails it.
+
+Apply it in the right order ([§1.5](#15-order-vs-deploy)): a revoke the live app still depends on
+waits for the deploy.
+
 ---
 
 ## 3. Row Level Security
@@ -129,6 +186,30 @@ Then run the tests that cover it — and, for policy changes, read every table a
 4. **Decide keep vs delete with the owner** before a delete cascades user-visible content (Daycare:
    published stories outlive their author with the name blank; drafts go; a deleted person's code is
    released and their contact entries stay with no code).
+5. **Data-modifying CTEs share one snapshot.** In
+   `with gone as (delete … returning id), unlinked as (update … ) select …` every part sees the data
+   as it was *before the statement*: a later CTE does not see rows an earlier one deleted or
+   unlinked, and two parts can't modify the same row. Cleanup that depends on an earlier step needs
+   two statements (in one transaction).
+
+---
+
+## 4a. Caps, quotas and rate limits: count facts users can't erase
+
+A per-user cap ("10 invites an hour") that counts rows the user can delete is resettable: send 10,
+revoke them, send 10 more ([12](12-lessons-catalog.md) L23).
+
+- **Count from an append-only log** — a table with an insert by the SECURITY DEFINER function only,
+  no update/delete policies, no grants to users. Deleting the invite doesn't delete the log row.
+- **Serialise per user** so two parallel requests can't both pass the check:
+  ```sql
+  perform pg_advisory_xact_lock(hashtext('invite_cap'), hashtext(auth.uid()::text));
+  select count(*) into v_sent from invite_log
+   where sender_id = auth.uid() and created_at > now() - interval '1 hour';
+  if v_sent >= 10 then raise exception 'You can send 10 invites an hour. Try again later.' using errcode = 'P0001'; end if;
+  insert into invite_log(sender_id) values (auth.uid());
+  ```
+- **Test both:** the cap holds after the user deletes what they created, and the message is shown.
 
 ---
 

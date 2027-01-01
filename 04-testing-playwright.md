@@ -9,12 +9,19 @@ removed flakiness.
 ## 1. Principles
 
 1. **Every behaviour gets a `TC-` test in the same commit** — features, refinements, bug fixes.
-2. **Bugs: the test fails first** with the owner's exact symptom, then passes after the fix.
+2. **Bugs: the test fails first** with the owner's exact symptom, then passes after the fix — and
+   you record that it failed (the run output or a line in the PR). Security and permission tests
+   especially: write them before applying the fix.
 3. **Positive and negative**: "parent sees Invite" *and* "non-parent sees it disabled with a reason".
 4. **UI and server**: if the UI blocks something, a test also proves the server refuses it.
 5. **A test changes only data it created.** Seeded data is read-only to tests.
 6. **One test process at a time** against a shared database.
-7. **Full suite green before every push.**
+7. **Full suite green before every push.** Green means zero failures — there are no "known
+   failures" (§7).
+8. **A test always exercises its behaviour** — it creates what it needs instead of skipping (§7).
+9. **Assert the outcome, not the absence of an error** — check the row, not the toast (§7).
+10. **Review findings become tests.** Every finding from a code or security review gets a `TC-`
+    test in the commit that fixes it, so the finding can't come back.
 
 ---
 
@@ -102,11 +109,38 @@ scans the seed for non-example email domains and non-555 numbers ([12](12-lesson
 - Add a per-run suffix (`Date.now().toString(36)`) so reruns don't collide.
 - Clean up in the test (`finally` or at the end), **and** in global teardown as a safety net.
 
-### Global teardown
+### Global teardown that verifies itself
 
 Deletes every `TC-` row in dependency order (children before parents), only inside the test
 tenants where possible, and removes test sign-in accounts (otherwise re-registration fails with
 "already taken"). Report cleanup failures instead of swallowing them.
+
+**Why the extra rules below:** on Family Vibes a helper reported "deleted N users" by counting the
+requests it sent. It was deleting profiles only; the sign-in accounts piled up for months unnoticed
+([12](12-lessons-catalog.md) L22).
+
+- **Count from the database, not from requests.** Use `delete … returning id` and report the number
+  of rows that actually went, per table.
+- **Run cleanup as SQL** with the server key (or a service-role RPC), not by signing in as a test
+  user: it needs no session and still works when the test account is throttled.
+- **One command for interrupted runs:** `npm run test:e2e:cleanup` runs the same cleanup on its own.
+  A killed run skips teardown; this is how you recover.
+- **Delete test tenants too** (the ones a run created, not the protected seeded ones), or they
+  accumulate one per run.
+- **Limit content deletes** to test markers (`TC-` titles) or rows created since the run started
+  (record the start time in global setup). The test account may own other data that must survive.
+- **Prove it after a run:** query for leftovers (`TC-` rows, test sign-in accounts, run tenants) and
+  expect zero.
+
+```ts
+// e2e/cleanup.ts — shared by globalTeardown and `npm run test:e2e:cleanup`
+const counts: Record<string, number> = {};
+for (const sql of CLEANUP_STATEMENTS) {            // children before parents; each ends in `returning id`
+  const rows = await runSql(sql);                   // server key from .env, never printed
+  counts[tableOf(sql)] = rows.length;
+}
+console.log("Cleanup removed:", counts);            // what the database says, not what we asked for
+```
 
 ### Service-role helper for setup and assertions
 
@@ -175,10 +209,85 @@ expect(nativeDialog).toBe(false);
 - **Phone layout**: a separate spec at 360–390 px asserting no sideways scroll on every page.
 - **Preview runs**: `E2E_BASE_URL=https://deploy-preview-N--site.netlify.app npx playwright test e2e/<spec>`
   to check headers/functions that the dev server doesn't apply.
+- **Live release run**: the whole suite against production after a release (below).
+- **Permission audit**: a test that reads `has_function_privilege` for each role and compares it
+  with the intended list ([05](05-supabase-database.md) §2), next to a role sweep that calls the
+  functions as signed out / member / admin.
+
+### Live release run
+
+The dev server is not production: headers, functions, redirects, real AI and storage providers only
+exist on the deployed site. After a release (or before one, on the preview), run the suite there.
+
+1. **Configurable base URL** — `E2E_BASE_URL` in `playwright.config.ts` (§2), no `webServer` when set.
+2. **One script**: `"test:e2e:live": "E2E_BASE_URL=https://<production-domain> playwright test"`.
+3. **Skip per test, not per file,** and only what can't run on a deployed site: a fake AI provider,
+   a dev-only storage bucket, anything that would send email to a real address. Say why in the skip:
+   ```ts
+   const LIVE = !!process.env.E2E_BASE_URL;
+   test.skip(LIVE, "uses the fake AI provider, which only the dev server has");
+   ```
+4. **One real smoke test for each paid API** (one AI call, one upload) that runs **only** live —
+   the fakes prove your code, this proves the provider, the key and the plan.
+5. **After the run, query the database** for leftovers (teardown rules in §3). A live run writes to
+   production; proving nothing stayed behind is part of the run.
+
+Same rules as any run: one at a time, the owner agrees first (it touches production), report
+passed / skipped / failed / flaky.
 
 ---
 
-## 7. Running
+## 7. Suite health: no known failures, no silent passes
+
+### No known-failing tests
+
+A suite that is "green except for the usual N" hides regressions: every run needs a manual diff
+against the list, and some of the "drift" is real. On Family Vibes, when the long-standing failures
+were finally fixed, several turned out to be real bugs — a feature silently lost in a refactor, and a
+UI built for data its backend function never returned ([12](12-lessons-catalog.md) L20, L21).
+
+- **Rule:** fix or delete a failing test in the PR that finds it. If it can't be fixed now, delete it
+  and open a backlog issue that names the behaviour — a deleted test is honest, a red one is noise.
+- **Default reading:** any failure is a regression until shown otherwise.
+
+### No silent-pass tests
+
+```ts
+// ❌ passes while testing nothing whenever the data isn't there
+if (!(await page.getByTestId("member-card").isVisible())) { console.log("skipping"); return; }
+```
+
+Create what the test needs (a throwaway member, its own tree or chain of records, its own story)
+so the behaviour is exercised on every run. If something genuinely can't run in an environment, use
+`test.skip(condition, "reason")` so it is *reported* as skipped, never as passed.
+
+### Assert the outcome, not the absence of an error
+
+"Save didn't show an error" passed on Family Vibes while saves were broken. Check the result where it
+lives: the row in the database (the value, its visibility, its links), then the page showing it.
+
+```ts
+await page.getByRole("button", { name: "Save" }).click();
+await expect.poll(() => SB.select("posts", `title=eq.${title}`))
+  .toEqual([expect.objectContaining({ visibility: "members", parent_id: parentId })]);
+```
+
+### Typecheck the tests
+
+A `tsconfig.json` whose `include` lists only app folders lets broken imports in `e2e/` through to
+run time, where they show up as a confusing mass failure. Either add `e2e/**/*` to `include` or give
+the tests their own `e2e/tsconfig.json` and run `tsc --noEmit -p e2e` in the pre-push hook.
+
+Also scope the unit-test runner so it doesn't pick up Playwright specs:
+
+```ts
+// vitest.config.ts
+export default defineConfig({ test: { include: ["src/**/*.test.{ts,tsx}"] } });
+```
+
+---
+
+## 8. Running
 
 ```bash
 pgrep -f "playwright test" && echo "ANOTHER RUN IS ACTIVE — wait"    # one process at a time
@@ -191,7 +300,7 @@ npx playwright test e2e/a.spec.ts -g "TC-x|TC-y" --retries=0              # re-r
 
 - Make sure the dev server on the test port is serving **this** checkout/branch.
 - Don't edit bundler config, `.env` or app source during a run.
-- Killing a run skips teardown: clean `TC-` leftovers afterwards (query and delete).
+- Killing a run skips teardown: run `npm run test:e2e:cleanup`, then query for leftovers.
 
 ### Flake policy
 
@@ -203,7 +312,7 @@ Flaky = failed then passed on retry. Don't ignore and don't hide:
 
 ---
 
-## 8. Screenshots for the browser check
+## 9. Screenshots for the browser check
 
 A temporary spec is the safest way to screenshot a signed-in page:
 
@@ -222,9 +331,19 @@ Save screenshots to a gitignored folder, look at them, then delete the spec.
 
 ---
 
-## 9. Pre-push hook
+## 10. Pre-push hook
 
 `.githooks/pre-push` (enable with `git config core.hooksPath .githooks`, or an npm `prepare`
-script): checks the dev server is up, runs the full suite, blocks only on real failures, purges
-`TC-` data, and warns when `src/` changed without `docs/`. Template:
-[templates/pre-push.sh](templates/pre-push.sh).
+script so `npm install` does it). In order:
+
+1. **Refuses pushes to `main`** — every `main` commit deploys production; on a plan without branch
+   protection this hook is the guard ([07](07-security-review.md) §5).
+2. **Secret scan of the commits being pushed** (not just the working tree).
+3. **Typecheck**, tests included (§7).
+4. **Full suite** against the dev server, one run at a time; **any non-zero exit blocks** — failures,
+   but also global-setup errors, compile errors and interrupted runs.
+5. Reminder when code changed without docs.
+
+Already ran the full suite on this exact commit? `SKIP_E2E=1 git push` skips step 4 only and says
+so; steps 1–3 still run. Don't use `--no-verify`: it skips the `main` guard and the secret scan too.
+Template: [templates/pre-push.sh](templates/pre-push.sh).

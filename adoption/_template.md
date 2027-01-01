@@ -12,6 +12,9 @@
 - **Repo:** <org>/<repo> · branch `<branch>` · last commit <date>
 - **Stack:** <frontend · backend · database · hosting · test runner · package manager>
 - **Kit version:** <commit of the SDLC kit used>
+- **Method:** `assess.sh` + files read (<list>) + live read-only checks (<database audit / headers /
+  GitHub API / none>) · suite run: <yes, result / no> · limits: <single assessor; anything not checked>
+  ([README §4](README.md#state-the-method))
 
 ---
 
@@ -26,11 +29,11 @@ Every score cites evidence (file, command output, or live check).
 | 2 | Agent memory — index, owner rules, decisions with dates, project state ([02](../02-context-files.md)) | | | |
 | 3 | Project docs — role guides, feature docs, ADRs, CHANGELOG, TESTS.md, configuration ([02](../02-context-files.md)) | | | |
 | 4 | Lifecycle — branches, commits, PR bodies with migrations, hold push, few deploys ([03](../03-lifecycle.md)) | | | |
-| 5 | Test coverage — TC- naming, positive + negative, server twins, bug tests fail first ([04](../04-testing-playwright.md)) | | | |
-| 6 | Test infrastructure — config matches dev port, helpers, test tenants, teardown, one run at a time, pre-push ([04](../04-testing-playwright.md)) | | | |
+| 5 | Test coverage — TC- naming, positive + negative, server twins, bug tests fail first, no known-failing or silent-skip tests ([04](../04-testing-playwright.md)) | | | |
+| 6 | Test infrastructure — config matches dev port, helpers, test tenants, self-verifying teardown, one run at a time, pre-push, live release run ([04](../04-testing-playwright.md)) | | | |
 | 7 | Database — forward-only migrations, dry runs, RLS on every table, revoke PUBLIC, caller checks, delete paths ([05](../05-supabase-database.md)) | | | |
 | 8 | Env & secrets — `.env.example` documented, gitignore, no secrets in code or bundle, keys current ([06](../06-env-and-secrets.md)) | | | |
-| 9 | Security review — gate, self-review, audits, headers, bot protection ([07](../07-security-review.md)) | | | |
+| 9 | Security review — gate, self-review, audits, headers, bot protection, branch protection or compensating controls ([07](../07-security-review.md)) | | | |
 | 10 | Tools — DB access (read-only default), browser automation, gh, hosting CLI ([08](../08-tools-mcp-cli.md)) | | | |
 | 11 | Deploy & verification — previews, bundle checks, production checks, rollback ([09](../09-deploy-netlify.md)) | | | |
 | 12 | UX & content — messages, disabled reasons, in-page confirms, theme, phone layout, a11y ([11](../11-ux-and-content.md)) | | | |
@@ -38,9 +41,9 @@ Every score cites evidence (file, command output, or live check).
 
 ### Score history (re-run to benchmark progress)
 
-| Date | Total | Changes since last assessment |
-|---|---|---|
-| <YYYY-MM-DD> | <n>/36 | First assessment |
+| Date | Kit version | Total | Changes since last assessment |
+|---|---|---|---|
+| <YYYY-MM-DD> | <commit> | <n>/36 | First assessment |
 
 ---
 

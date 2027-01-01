@@ -38,8 +38,16 @@ Expect no output. Stage files **by path** so `.env`, screenshots and scratch fil
 ```bash
 grep -rnE "eyJ[A-Za-z0-9_-]{20,}|sb_secret_|re_[A-Za-z0-9]{16,}|sk_live" \
   src/ client/ netlify/ supabase/ public/ e2e/ scripts/ \
-  --include="*.ts" --include="*.tsx" --include="*.sql" --include="*.json" --include="*.js"
+  --include="*.ts" --include="*.tsx" --include="*.sql" --include="*.json" --include="*.js" \
+  | sed -E 's/(eyJ|sb_secret_|re_|sk_live_?)[A-Za-z0-9._-]+/\1…REDACTED/g'
 ```
+
+### Never echo a secret while searching for one
+
+A scan that prints the matching line puts the secret into the terminal, the agent's transcript and
+any log it feeds. **Redact inside the pipeline itself** (the `sed` above), or print only `file:line`
+(`grep -l`, `cut -d: -f1,2`). The same goes for checking `.env`: test that a variable is set
+(`grep -c '^KEY=' .env`), never `cat` the file or `grep` the value out.
 
 ---
 
@@ -54,6 +62,10 @@ Both review the diff only. For database / auth work, also audit the live policie
 
 **Why:** an external reviewer once found 9 high-severity issues the agent missed; the agent's own
 security review later caught a cross-school takeover the agent had introduced.
+
+**Fold every finding back into a test.** Each finding you fix gets a `TC-` test in the fix commit —
+written first, failing first — so the next refactor can't quietly reopen it. A finding you decide not
+to fix goes to the owner with the reason, and into private notes.
 
 ### Security review checklist (diff)
 
@@ -76,8 +88,12 @@ security review later caught a cross-school takeover the agent had introduced.
 
 **Requests**
 - [ ] State-changing endpoints check `Origin` (CSRF) and require `Authorization`.
-- [ ] Rate limits / throttles on sign-in, PIN/code entry, invites.
+- [ ] Rate limits / throttles on sign-in, PIN/code entry, invites — counted from facts the user
+      can't delete ([05](05-supabase-database.md) §4a).
 - [ ] CORS not widened.
+- [ ] Anything that sends email: user-typed text escaped, fixed subject, capped per sender
+      ([11](11-ux-and-content.md) §8).
+- [ ] Signed-out responses don't reveal whether a private item exists.
 
 **Secrets and data**
 - [ ] No secret in `VITE_` variables or the bundle.
@@ -152,7 +168,64 @@ hostnames must include the production domain (a missing hostname broke Daycare s
 
 ---
 
-## 5. Disclosure hygiene
+## 5. Repository and dependency controls
+
+### Know what your plan actually gives you
+
+**GitHub Free + a private repo = no branch protection, no rulesets, no secret scanning.** The
+settings pages may look available; the API tells the truth:
+
+```bash
+gh api repos/<owner>/<repo>/branches/main/protection   # 403 "Upgrade to GitHub Pro…" = not available
+gh api repos/<owner>/<repo> --jq '.security_and_analysis'  # secret scanning / push protection status
+```
+
+If protection isn't available, **compensate and write it down** (in the adoption file and
+`AGENTS.md`):
+
+- a pre-push hook that refuses pushes to `main` ([templates/pre-push.sh](templates/pre-push.sh)),
+  installed automatically by an npm `prepare` script;
+- squash-only merges and delete-branch-on-merge
+  (`gh api -X PATCH repos/<o>/<r> -F allow_merge_commit=false -F allow_rebase_merge=false -F allow_squash_merge=true -F delete_branch_on_merge=true`);
+- the secret scan in the hook and at commit time (§1), since GitHub won't scan for you;
+- a recommendation to the owner: a paid plan gives real rulesets (required PR, required checks) that
+  no local hook can match — a hook only protects clones that installed it.
+
+### Org-wide 2FA removes people
+
+Turning on "Require two-factor authentication" for an organisation **removes every outside
+collaborator (and member) without 2FA** immediately. Before suggesting it:
+
+```bash
+gh api "orgs/<org>/outside_collaborators?filter=2fa_disabled" --jq '.[].login'
+gh api "orgs/<org>/members?filter=2fa_disabled" --jq '.[].login'
+```
+
+List who would lose access, and ask the owner before switching it on.
+
+### Dependabot severity: classify by what ships, not by the manifest section
+
+In a single-page app, packages listed under `devDependencies` are often **bundled into the site**
+(the bundler pulls them in), and a server dependency may be deployed as a function. So "development
+dependency, low risk" is frequently wrong. For each alert ask: **does this package reach the browser
+or a deployed function?** Check the production bundle or the function's bundle, not `package.json`.
+Fix those first; truly build-only tools (linters, test runners) come after.
+
+### Inventory deployed functions
+
+Starter templates can deploy a server you don't use — e.g. an Express wrapper under
+`netlify/functions/` that parses request bodies for anyone who calls it and drags its dependency
+alerts into production ([12](12-lessons-catalog.md) L25).
+
+1. List what is deployed: the functions folder(s), `netlify.toml` `[functions]`, the hosting
+   dashboard's function list, Supabase edge functions.
+2. **Probe each path** on production (`curl -s -o /dev/null -w "%{http_code}" https://<site>/.netlify/functions/<name>`).
+3. For each one, name the page or job that calls it. **Delete what serves nothing** (code, config
+   and dependencies), then probe again to confirm it's gone.
+
+---
+
+## 6. Disclosure hygiene
 
 - Never describe an **unfixed** weakness in a public repo's PR body, issue or commit message.
 - Keep open security follow-ups in private notes/memory until fixed.

@@ -86,6 +86,10 @@ doc or an ADR.
 Standing approvals exist only when the owner says so explicitly ("from now on, merge after the
 preview passes") — and they're recorded in memory.
 
+**Exceptions are one-time.** "Push without waiting for my test this time" covers that push only.
+The next push waits for the owner's test again. Don't save a one-off exception as a standing rule;
+if you're unsure which it was, ask.
+
 ---
 
 ## 5. Reporting

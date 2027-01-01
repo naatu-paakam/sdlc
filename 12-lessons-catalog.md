@@ -1,6 +1,7 @@
 # 12 — Lessons catalog: real bugs as reusable patterns
 
-Each entry: **symptom → cause → fix → test → pattern to remember.** All from the Daycare Portal.
+Each entry: **symptom → cause → fix → test → pattern to remember.** L1–L19 come from the Daycare
+Portal; L20 onwards from applying the kit to a second app, Family Vibes (one-family).
 
 ---
 
@@ -124,6 +125,66 @@ Each entry: **symptom → cause → fix → test → pattern to remember.** All 
 - **Pattern:** test data is invented, never copied. Name-style gmail addresses belong to someone —
   an "Email invite" to seed data would reach a stranger.
 
+### L20. "Known failures" hid real bugs
+- **Symptom:** the suite had long been "green except for the usual ones" (24 tests); every run
+  needed a manual diff against the list.
+- **Cause:** failures were filed as drift (selectors, timing) and left. When they were finally
+  worked through, two were real: a copy-link button silently lost in a refactor, and an admin
+  screen built for data its backend function never returned.
+- **Fix:** every failing test fixed or deleted in one PR; the two bugs fixed; the pre-push hook now
+  blocks on any non-zero exit of the test run.
+- **Test:** the fixed tests themselves; the suite has run at zero failures since.
+- **Pattern:** zero means zero. A failing test is fixed or deleted in the PR that finds it.
+
+### L21. Tests that passed while testing nothing
+- **Symptom:** saving was broken, yet the save tests were green.
+- **Cause:** two shapes. `if (!visible) { console.log("skipping"); return; }` when the data a test
+  expected wasn't there; and assertions of "no error shown" instead of the saved result.
+- **Fix:** each test creates its own data (a throwaway member, its own chain of records); assertions
+  check the database row (value, visibility, links) via `expect.poll`.
+- **Test:** a spec scan for `if (!…) return;` early exits (now in `adoption/assess.sh`).
+- **Pattern:** a test that can't run says *skipped*; a test that runs checks the outcome.
+
+### L22. Teardown reported deletes it didn't make
+- **Symptom:** test sign-in accounts piled up for months, while the teardown log said every run
+  "deleted N users".
+- **Cause:** the helper counted requests sent, and the request deleted the profile only — the
+  sign-in account stayed.
+- **Fix:** cleanup runs as SQL (`delete … returning`) and reports rows actually removed per table;
+  also runs alone as `npm run test:e2e:cleanup`; removes run-created tenants; limits content
+  deletes to test markers or rows created since the run started.
+- **Test:** after a run, a query for leftovers (test accounts, `TC-` rows, run tenants) returns zero.
+- **Pattern:** report what the database says happened, not what you asked for.
+
+### L23. A rate limit users could reset
+- **Symptom:** a per-user hourly invite cap could be bypassed.
+- **Cause:** it counted invite rows, which the sender can revoke — send the maximum, revoke, repeat.
+- **Fix:** count from an append-only log the sender can't write to or delete, serialised per user
+  with `pg_advisory_xact_lock`.
+- **Test:** send to the cap, revoke all, the next send is still refused with the cap message.
+- **Pattern:** caps count facts users can't erase. Ask what the rule *means* vs what it *counts*.
+
+### L24. Tightening function grants: the RLS helper trap
+- **Situation:** closing functions that every role could execute, with a blanket revoke and
+  per-function grants back.
+- **Trap:** helpers called *inside* RLS policies run for signed-out visitors too. Revoking `anon`
+  from them turns every signed-out read of those tables into an error — public pages break.
+- **Fix:** keep `anon` on the caller-only helpers (they answer about `auth.uid()` only and change
+  nothing); everything else granted per role; default privileges closed for future functions.
+  Dry-run summary listed exactly which functions `anon` could still run.
+- **Test:** role sweep (signed out / member / admin / internal-only) written failing before the
+  migration, plus an audit of `has_function_privilege` against the intended list.
+- **Pattern:** before revoking, list the functions your policies call.
+
+### L25. A deployed server nobody used
+- **Symptom:** production carried Dependabot alerts for a web framework the app didn't use.
+- **Cause:** the starter template shipped an Express wrapper as a serverless function; it was
+  deployed, parsed request bodies for anyone, and pulled its dependencies into production.
+- **Fix:** probed every deployed function path, named the caller of each, deleted the one with none
+  (code, config, dependencies), probed again.
+- **Test:** the path returns 404 on production; those dependency alerts closed.
+- **Pattern:** inventory what is deployed, not what you think you wrote.
+
 ---
 
 ## Patterns at a glance
@@ -139,3 +200,9 @@ Each entry: **symptom → cause → fix → test → pattern to remember.** All 
 9. One test run at a time.
 10. Credentials move only on explicit request; never printed.
 11. Test data is invented, never copied from real people.
+12. Zero failures means zero; no known-failing tests.
+13. A test creates its own data and checks the outcome in the database.
+14. Report what the database says happened.
+15. Caps count facts users can't erase.
+16. Before revoking, list the functions your policies call.
+17. Inventory what is deployed.

@@ -93,7 +93,7 @@ npx netlify-cli env:list --context production         # names only; avoid printi
    explicitly asks. Safety layers may block it; if blocked, ask the owner to do it. When asked,
    copy without printing, verify with a read-only call, and recommend a scoped, expiring token.
 4. **Signed-in screenshots**: use a temporary spec that reads the password from `.env` (see
-   [04](04-testing-playwright.md) §8), so the password never passes through tool calls.
+   [04](04-testing-playwright.md) §9), so the password never passes through tool calls.
 5. **Rotate on exposure.** A key that reached git history, a log, a public page or a chat is
    compromised: rotate, update `.env` / hosting / `.notes`, and check usage logs.
 6. **Memory never holds secrets** — it points to `.notes`.
